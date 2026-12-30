@@ -1,0 +1,10 @@
+{
+  "name": "NHC staff workflow",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:5.2.7-24-bookworm",
+  "forwardPorts": [3060],
+  "portsAttributes": {
+    "3060": { "label": "NHC staff demo", "onAutoForward": "openBrowser" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "postStartCommand": "cd 'CW WTB WTL' && bash demo/start.sh"
+}
