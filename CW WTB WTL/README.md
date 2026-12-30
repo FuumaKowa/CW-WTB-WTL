@@ -19,6 +19,13 @@ Untuk penerima setempat yang terus berjalan, gunakan `npm.cmd start`. Lalai iala
 
 ## Semakan operasi
 
+### Semakan kreatif dan rekod penerbitan melalui pelayar
+
+1. Buka **Property cases** dan pilih kes, atau gunakan **Open case for Stage 3 review** selepas Stage 2 selesai. Lengkapkan pendaftaran, semua semakan dan bukti kebenaran. Untuk portal staf, sahkan Google Contacts dan folder Drive. Pastikan gambar yang disemak sepadan dengan fail asal Stage 2. Jalankan semula Stage 2 untuk kelompok lama atau selepas perubahan bahan.
+2. Di **Stage 3 · Creative review**, semak salinan iklan, gambar, poster dan sebarang catatan pengesahan. Simpan draf, minta pindaan atau pilih **Approved**. Pindaan terhadap bahan yang diluluskan boleh menjadikan rekod terdahulu tidak lagi semasa.
+3. Di **Stage 4 · Publication**, masukkan platform atau pilih **Update** untuk rekod sedia ada. Gunakan **Pending**, **Approved** atau **Published**. Untuk **Published**, masukkan pautan HTTPS dan bukti penerbitan manual. Tindakan ini hanya merekodkan status dan tidak menghantar iklan.
+4. **Partially published** bermakna sebahagian platform yang direkodkan masih menunggu tindakan. Jika rekod telah berubah semasa borang dibuka, muat semula dan semak pindaan terkini sebelum menyimpan.
+
 ### Aplikasi web pada PC penerima
 
 Di VS Code, pilih **Run and Debug → NHC Aplikasi 5057 → F5**, atau jalankan `npm.cmd run app:production`. Buka [aplikasi NHC](http://127.0.0.1:3058/). Aplikasi membaca stor SQLite produksi yang sama dengan proses webhook dan mendengar pada port setempat berasingan. Anda boleh memilih port lain melalui `NHC_APP_PORT` jika `3058` sudah digunakan. Untuk stor setempat kosong, gunakan `npm.cmd run app`.

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { chatContacts } from '../src/chat-contacts.js';
 import { localMeta } from '../src/config.js';
+import { saveWhatsApp } from '../src/media.js';
 import { automaticContactStatus, recordContactSyncStatus, savePendingContacts } from '../src/contact-auto-save.js';
 import { ownerConsentPrompt } from '../src/owner-consent.js';
 import { syncOwnerRegistrations } from '../src/prospects.js';
@@ -17,6 +19,48 @@ import { staffAuth } from '../src/staff-auth.js';
 import { Store } from '../src/store.js';
 import { webApp } from '../src/webapp.js';
 import { envelope, image, inbound, listing, opening, peer, png, sampleReview } from '../fixtures/scenario.js';
+
+test('Stage 4 clears the HTTPS warning on correction before required evidence can block submit', async () => {
+  const listeners = {};
+  const element = { addEventListener() {}, querySelectorAll: () => [] };
+  const document = {
+    querySelector: () => element,
+    addEventListener(name, listener) { listeners[name] = listener; }
+  };
+  // Run the UI event handlers without loading dashboard data.
+  runInNewContext(readFileSync(new URL('../web/app.js', import.meta.url), 'utf8'), {
+    document, window: element, URL, URLSearchParams, location: { hash: '' },
+    setInterval() {}, fetch: () => new Promise(() => {}),
+    FormData: class extends Map {
+      constructor(form) { super(Object.entries(form.elements).map(([key, field]) => [key, field.value])); }
+    }
+  });
+  const error = { hidden: true, dataset: {} };
+  const url = { name: 'url', value: 'http://example.invalid/aina-rental' };
+  const evidence = { name: 'evidence', value: 'Practice only' };
+  const form = {
+    dataset: { form: 'stage4' }, elements: { url, evidence, status: { value: 'Published' } },
+    querySelector: selector => selector === '[data-error]' ? error : {}
+  };
+  url.form = evidence.form = form;
+  await listeners.submit({ target: form, preventDefault() {} });
+  assert.match(error.textContent, /HTTPS/);
+  assert.equal(error.hidden, false);
+  url.value = 'http://example.invalid/other';
+  listeners.input({ target: url });
+  assert.equal(error.hidden, false);
+  url.value = 'https://example.invalid/aina-rental';
+  listeners.input({ target: url });
+  assert.equal(error.hidden, true);
+  evidence.value = '';
+  listeners.input({ target: evidence });
+  // Required evidence prevents the browser from firing another submit event.
+  assert.equal(error.hidden, true);
+  error.hidden = false;
+  error.textContent = 'The case has changed.';
+  listeners.input({ target: url });
+  assert.equal(error.hidden, false);
+});
 
 async function setup(t, sendWhatsApp, contactsFactory, staffFactory, driveRoot, appOptions) {
   const directory = mkdtempSync(join(tmpdir(), 'nhc-webapp-'));
@@ -180,6 +224,117 @@ test('WhatsApp history restores readable conversations without activating replie
   assert.equal(store.importWhatsAppHistory(peer, 'Number contact', [numeric]), 0);
   assert.deepEqual(new Set(store.all('SELECT id FROM messages WHERE phone = ?', peer).map(row => row.id)),
     new Set([id, 'wa-history:' + outgoingListing.id]));
+});
+
+async function readyCase(t, staffFactory) {
+  const fixture = await setup(t, undefined, undefined, staffFactory);
+  const { store, base, post } = fixture;
+  for (const event of [opening(), inbound(), image()]) store.ingest(metaMessages(event, localMeta));
+  const [{ id }] = store.snapshot().cases;
+  const { materials, ...review } = sampleReview();
+  store.review(id, review, 'QA');
+  store.register(id, 'QA');
+  await saveWhatsApp(store, 'demo-image', async () => ({ bytes: png }), 'QA');
+  store.review(id, { materials }, 'QA');
+  const get = async path => (await fetch(base + '/api/' + path)).json();
+  const read = () => get('case?id=' + id);
+  const chat = async () => (await get('chat?phone=' + peer)).processStatuses[id];
+  const save = async (name, data, status = 200) => {
+    const version = (await read()).workflowVersion;
+    const r = await post(name, { caseId: id, version, ...data });
+    assert.equal(r.status, status, await r.text());
+  };
+  return { ...fixture, id, get, read, chat, save };
+}
+
+const approval = { approval: 'Approved', adDraft: 'Demo listing', photoReview: 'Checked', posterReview: 'Checked' };
+const published = { platform: 'Mudah', status: 'Published', url: 'https://example.invalid/demo', evidence: 'Checked' };
+
+test('original CLI publication records drive the case, dashboard, list and conversation', async t => {
+  const { store, id, read, get, chat } = await readyCase(t);
+  store.creative(id, approval, 'CLI');
+  store.publication(id, published, 'CLI');
+  assert.equal((await read()).status, 'Stage 4 · Published');
+  assert.equal((await get('overview')).latestCases[0].status, 'Stage 4 · Published');
+  assert.equal((await get('cases')).rows[0].status, 'Stage 4 · Published');
+  assert.deepEqual(await chat(), { stage: 4, last: 'Publication recorded', pending: ['Result report'] });
+});
+
+test('browser decisions enforce order, revisions, evidence, mixed platforms and holds', async t => {
+  const { store, id, read, save, chat } = await readyCase(t);
+  assert.equal((await chat()).stage, 3);
+  const version = (await read()).workflowVersion;
+  await save('stage4', published, 400);
+  await save('stage3', { ...approval, posterReview: ' ' }, 400);
+  await save('stage3', { ...approval, approval: 'Changes Requested' });
+  assert.equal((await read()).status, 'Stage 3 · Changes requested');
+  await save('stage4', published, 400);
+  await save('stage3', { ...approval, version }, 400);
+  await save('stage3', approval);
+  assert.equal((await read()).status, 'Stage 3 · Approved');
+  await save('stage4', { ...published, url: 'http://example.invalid' }, 400);
+  await save('stage4', { ...published, evidence: '' }, 400);
+  await save('stage4', { platform: 'Mudah', status: 'Pending' });
+  assert.equal((await read()).status, 'Stage 4 · Pending');
+  await save('stage4', published);
+  await save('stage4', { platform: 'Website', status: 'Approved' });
+  assert.equal((await read()).status, 'Stage 4 · Partially published');
+  assert.match((await chat()).pending.join(' '), /Website/);
+  await save('stage4', { ...published, platform: 'Website' });
+  assert.equal((await read()).stage4.entries.length, 2);
+  assert.equal((await read()).status, 'Stage 4 · Published');
+  await save('stage3', { ...approval, approval: 'Draft', adDraft: 'Revision' });
+  assert.equal((await read()).stage4.current, false);
+  assert.equal((await read()).status, 'Stage 3 · Draft');
+  await save('stage4', published, 400);
+  store.review(id, { status: 'Hold', statusEvidence: 'Paused' }, 'QA');
+  assert.equal((await read()).status, 'Hold');
+  await save('stage3', approval, 400);
+});
+
+test('staff handoff requires verified Stage 2 sources, matching assets and active registration', async t => {
+  let base, subject = 'qa';
+  const account = { email: 'reviewer@example.invalid', subject: 'reviewer' };
+  const fixture = await readyCase(t, () => ({
+    get host() { return new URL(base).host; }, get origin() { return base; },
+    session: () => account, contacts: () => undefined, autoSaveAccount: () => ({ subject })
+  }));
+  base = fixture.base;
+  const { store, id, save, post, read } = fixture;
+  const item = store.view(id);
+  const raw = 'https://drive.google.com/drive/folders/demo';
+  store.mode = 'production';
+  const setting = (key, data) => store.run('INSERT OR REPLACE INTO settings VALUES (?, ?)', key, JSON.stringify(data));
+  store.run('INSERT INTO owner_prospect_registrations VALUES (?, ?, ?, ?, ?, NULL)',
+    id, item.contact.owner, peer, 'demo-reply', new Date().toISOString());
+  recordContactSyncStatus(store, 'qa', id, 'existing');
+  setting('owner-drive:qa:' + id, { link: raw });
+  store.run('INSERT INTO owner_raw_checks VALUES (?, ?, 1, 1, ?)', item.contact.id, raw, Date.now());
+  const photo = { state: 'review', batch: 'one', rawLink: raw, reviewVersion: item.reviewVersion,
+    assets: [{ originalId: 'photo', originalHash: 'different' }] };
+  setting('owner-stage2:qa:' + id, photo);
+  const content = { batch: photo.batch, reviewVersion: item.reviewVersion, reference: item.reference,
+    final: { reportHash: 'verified' }, report: { hash: 'verified' }, revision: 'one' };
+  setting('stage2-content:qa:' + id, content);
+  assert.equal(store.view(id).handoff, null);
+  photo.assets[0].originalHash = item.assets[0].hash;
+  setting('owner-stage2:qa:' + id, photo);
+  assert.ok(store.view(id).handoff);
+  const version = (await read()).workflowVersion;
+  assert.equal((await post('stage3', { ...approval, caseId: id, version }, 'https://example.invalid')).status, 403);
+  subject = 'other';
+  await save('stage3', approval, 400);
+  subject = 'qa';
+  await save('stage3', { ...approval, operator: 'Untrusted' });
+  await save('stage4', { ...published, operator: 'Untrusted' });
+  assert.deepEqual(store.all("SELECT operator FROM audit WHERE action IN ('stage3','stage4')").map(r => r.operator),
+    [account.email, account.email]);
+  setting('stage2-content:qa:' + id, { ...content, final: null });
+  assert.equal(store.view(id).stage3.current, false);
+  assert.equal(store.view(id).stage4.current, false);
+  setting('stage2-content:qa:' + id, content);
+  store.run('UPDATE owner_prospect_registrations SET withdrawn_at = ? WHERE case_id = ?', new Date().toISOString(), id);
+  assert.equal(store.view(id).handoff, null);
 });
 
 test('aplikasi web menolak origin luar, membuka kes dan menyemak pada stor yang sama', async t => {

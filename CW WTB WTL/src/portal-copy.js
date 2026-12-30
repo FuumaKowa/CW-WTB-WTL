@@ -1,5 +1,7 @@
 // Translate workflow messages here so existing records and CLI messages keep their original wording.
 const workflowMessages = new Map([
+  ['Serahan sedia dan catatan semakan kreatif diperlukan', 'Complete the case checks and both creative review notes before saving.'],
+  ['Semakan kreatif diluluskan, platform dan bukti penerbitan manual diperlukan', 'Approve the current creative and select a platform. Published listings require an HTTPS link and evidence.'],
   ['Pautan Mudah belum jelas', 'The Mudah link is ambiguous'],
   ['Iklan Mudah belum dipadankan', 'The Mudah listing has no matching case'],
   ['Mesej balasan belum dipadankan', 'The reply has no matching case'],

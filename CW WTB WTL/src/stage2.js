@@ -239,16 +239,25 @@ export async function syncOwnerStage2(store, staff, rootId, shouldStop = () => f
             if (newPlan) await writeExpress();
           }
           const batch = sha(JSON.stringify([recipe, 'ordered-photo-folder-v1', orderKey, ordered]));
+          stage.rawLink = candidate.rawLink;
           if (previous?.batch !== batch) {
             const preview = store.get("SELECT json_extract(value, '$.version') AS version FROM settings WHERE key = ?",
               ownerStage2PhotoPreviewKey(subject, item.id));
             const version = Math.max(previous?.version ?? 0, preview?.version ?? 0) + 1;
             stage = { ...stage, batch, version, assets: [], decision: null };
           }
+          // Backfill older batches without re-editing or uploading their photos.
+          for (const asset of stage.assets) {
+            if (asset.originalHash) continue;
+            const original = await readDrivePhoto(get, asset.originalId);
+            if (md5(original) !== records.get(asset.originalId)?.md5Checksum)
+              throw Error('An original photo changed during verification.');
+            asset.originalHash = sha(original);
+          }
           if (previous?.state === 'review' && previous.batch === batch && previous.intake === intake &&
               previous.intakeLayout === 2 && !previous.reportNeedsUpdate) {
             await groupPhotoVersions(previous);
-            save({ ...previous, expressJob: stage.expressJob });
+            save({ ...previous, rawLink: candidate.rawLink, expressJob: stage.expressJob });
             continue;
           }
           const photoFolder = await folder.subfolder('Photo');
@@ -270,7 +279,7 @@ export async function syncOwnerStage2(store, staff, rootId, shouldStop = () => f
               ' - V' + stage.version + '.jpg';
             const saved = await edited.putVersionedPhoto(name, 'image/jpeg', bytes, { nhcCaseId: item.id });
             if (saved.md5Checksum !== md5(bytes)) throw Error('Drive could not verify the edited photo.');
-            stage.assets.push({ originalId: file.id, originalName: file.name, fileId: saved.id, name, scene,
+            stage.assets.push({ originalId: file.id, originalName: file.name, originalHash: sha(original), fileId: saved.id, name, scene,
               md5: saved.md5Checksum, size: bytes.length,
               link: saved.webViewLink ?? 'https://drive.google.com/file/d/' + saved.id + '/view' });
             save(stage);

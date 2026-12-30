@@ -105,7 +105,8 @@ async function api(path, input) {
 }
 const pill = (label, cls = '') => '<span class="pill ' + cls + '">' + esc(label) + '</span>';
 function casePill(status) {
-  const kind = status === 'Ready for Stage 3' ? 'good' : status === 'Do Not Contact' ? 'danger' : 'wait';
+  const kind = ['Ready for Stage 3', 'Stage 3 · Approved', 'Stage 4 · Published'].includes(status) ? 'good' :
+    status === 'Do Not Contact' ? 'danger' : 'wait';
   return pill(statusName[status] || status, kind);
 }
 const messagePill = m => m.caseId ? pill('Matched', 'good') : pill('Needs review', 'wait');
@@ -473,6 +474,74 @@ function permissionRows(review) {
     ) + '</div>';
   }).join('');
 }
+function creativePanel(item) {
+  const handoff = item.handoff;
+  const current = item.stage3?.current ? item.stage3 : null;
+  const previous = item.stage3 && !current ? '<p class="notice">The previous creative is out of date. Review the latest materials before approving.</p>' : '';
+  if (!handoff) return card('Stage 3 · Creative review', previous +
+    '<p class="section-note">Complete case registration and all checks on an active listing first.' +
+    (mode === 'production' ? ' Confirm the contact, export the reviewed photos and rerun Stage 2 after any changes.' : '') + '</p>');
+  const links = [['Photos', handoff.photos], ['Poster', handoff.poster], ['Channel drafts', handoff.copyFolder],
+    ['Report', handoff.report]].map(([label, value]) => {
+    const url = externalLink(value, ['drive.google.com', 'docs.google.com']);
+    return url ? '<a class="text-link" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + label + ' ↗</a>' : '';
+  }).join(' ');
+  const options = ['Draft', 'Changes Requested', 'Approved'].map(value => [value, value]);
+  return details('Stage 3 · Creative review', 'stage3', previous + (links.trim() ? '<div class="actions">' + links + '</div>' : '') +
+    (handoff.caveats?.length ? '<p class="notice">' + esc(handoff.caveats.join(' ')) + '</p>' : '') +
+    (item.stage4?.current ? '<p class="notice">Changing the approved creative will make existing publication records outdated.</p>' : '') +
+    form('stage3', fields(
+      field('Marketing copy', 'adDraft', current?.adDraft ?? handoff.adDraft, { type: 'textarea', full: true, required: true, maxLength: 12000 }),
+      field('Photo review', 'photoReview', current?.photoReview, { type: 'textarea', required: true }),
+      field('Poster review', 'posterReview', current?.posterReview, { type: 'textarea', required: true }),
+      field('Creative decision', 'approval', current?.approval || 'Draft', { list: options, required: true }),
+      staffMode ? '' : operatorField()), 'Save creative review'));
+}
+
+function publicationPanel(item) {
+  const entries = item.stage4?.entries || [];
+  const history = entries.map((entry, index) => {
+    const url = URL.parse(entry.url || '');
+    const link = url?.protocol === 'https:' && !url.username && !url.password ?
+      '<a class="text-link" target="_blank" rel="noopener noreferrer" href="' + esc(url.href) + '">View listing ↗</a>' : '';
+    return '<div class="review-item"><div class="actions"><strong>' + esc(entry.platform) + '</strong>' +
+      pill(entry.status, entry.status === 'Published' ? 'good' : 'wait') + link +
+      (item.stage4.current ? '<button type="button" class="button secondary" data-edit-publication="' + index +
+        '">Update ' + esc(entry.platform) + '</button>' : '') + '</div><p class="small">' + esc(entry.evidence) + '</p></div>';
+  }).join('');
+  const records = (entries.length && !item.stage4.current ? '<p class="notice">Previous revision · records are outdated.</p>' : '') + history;
+  if (!item.stage3?.current || item.stage3.approval !== 'Approved')
+    return card('Stage 4 · Publication', records + '<p class="section-note">Approve the current creative to record a publication.</p>');
+  return details('Stage 4 · Publication', 'stage4', records +
+    '<p class="section-note">Record a manual publication here. Saving does not post an advertisement. Use one record per platform.</p>' +
+    form('stage4', fields(
+      field('Platform', 'platform', '', { required: true, placeholder: 'Mudah.my', maxLength: 100 }),
+      field('Publication status', 'status', 'Pending', { list: ['Pending','Approved','Published'].map(v => [v,v]) }),
+      field('Listing URL', 'url', '', { type: 'url', full: true, placeholder: 'https://…' }),
+      field('Publication evidence', 'evidence', '', { type: 'textarea', full: true }),
+      staffMode ? '' : operatorField()) +
+      '<p class="section-note">Published listings require an HTTPS link and evidence.</p>', 'Save publication record'));
+}
+
+function invalidListingUrl(value) {
+  return value && URL.parse(value)?.protocol !== 'https:';
+}
+
+function clearListingUrlError(form) {
+  const error = form.querySelector('[data-error]');
+  if (error.dataset.field === 'url' && !invalidListingUrl(form.elements.url.value)) {
+    error.hidden = true;
+    error.textContent = '';
+    delete error.dataset.field;
+  }
+}
+
+function publicationRequirements(form) {
+  const published = form.elements.status.value === 'Published';
+  form.elements.url.required = published;
+  form.elements.evidence.required = published;
+}
+
 function casePage(item) {
   const r = item.review;
   const owner = r.identity || {};
@@ -498,7 +567,9 @@ function casePage(item) {
     operatorField(),
     field('Property features, one per line', 'features', property.features?.join('\n'), { full: true, type: 'textarea' })
   ), 'Save details');
-  const permissionForm = form('permissions', evidenceInfo + permissionRows(r) + operatorField(), 'Save review');
+  const reconfirm = r.materials?.value && !item.checks.materials && item.assets.length ?
+    '<label><input type="checkbox" name="recheckMaterials"> I reviewed the updated set of saved materials.</label>' : '';
+  const permissionForm = form('permissions', evidenceInfo + permissionRows(r) + reconfirm + operatorField(), 'Save review');
   const statusForm = selected === 'Do Not Contact' ? '<p class="notice">This number is marked Do Not Contact. Ask a supervisor to review its status.</p>' :
     form('status', fields(
       field('Status', 'status', selected, { list: [['Active', 'Active'], ['Hold', 'On hold'], ['Do Not Contact', 'Do Not Contact']] }),
@@ -511,7 +582,7 @@ function casePage(item) {
     'The local store can generate a Client ID and reference for test cases.' :
     'Enter the Client ID and WTS or WTL reference from the verified register.') + '</p>' + fields(
     field('Client ID', 'clientId', item.assignedClientId || '', { required: mode !== 'local' }),
-    field('WTS or WTL reference', 'reference', '', { required: mode !== 'local' }),
+    field('WTS or WTL reference', 'reference', item.reference, { required: mode !== 'local' }),
     field('Owner Seeding reference', 'os'), field('Register match evidence', 'evidence', '', { required: mode !== 'local' }),
     field('Existing Google Contact ID', 'contactId'), field('Existing Google Contact name', 'contactName'),
     field('Existing raw materials folder in Google Drive', 'raw', '', { type: 'url', full: true }), operatorField()
@@ -527,15 +598,15 @@ function casePage(item) {
     (item.checks[k] ? pill('Complete', 'good') : pill('Incomplete', 'wait')) + '</li>').join('') + '</ul>' +
     (mode === 'production' && !item.contactVerified ? '<p class="notice">Verify the Google Contact and Drive folder before handing off a production case.</p>' : '') +
     (item.handoff?.adDraft ? '<h3>Listing draft</h3><div class="copy-box">' + esc(item.handoff.adDraft) + '</div>' : '') +
-    (item.stage3 ? '<p class="small">Stage 3 · ' + esc(item.stage3.approval) + '</p>' : '') +
-    (item.stage4?.entries?.length ? '<p class="small">Stage 4 · ' + esc(item.stage4.entries.map(entry => entry.platform + ' ' + entry.status).join(', ')) + '</p>' : '');
+    (item.stage3?.current ? '<p class="small">Stage 3 · ' + esc(item.stage3.approval) + '</p>' : '') +
+    (item.stage4?.current ? '<p class="small">Stage 4 · ' + esc(item.stage4.entries.map(entry => entry.platform + ' ' + entry.status).join(', ')) + '</p>' : '');
   return head('Property cases', property.name || 'Mudah lead', '+' + item.phone + (r.transaction ? ' · ' + r.transaction : ''), listingLink) +
     '<div class="actions case-meta"><a class="text-link" href="#kes">‹ All cases</a>' + casePill(item.status) +
     (item.reference ? pill(item.reference) : '') + '</div><div class="columns"><div class="stack">' +
     '<section class="card"><div class="card-head"><h2>Case messages</h2><span class="small muted">Latest 25 messages</span></div>' + messageTable(item.messages) + '</section>' +
     details('Owner or representative identity', 'identity', identity) + details('WTS / WTL details', 'property', propertyForm) +
     details('Consent and review evidence', 'permissions', permissionForm) + details('Contact status', 'status', statusForm) +
-    details('Case registration', 'register', register) + '</div><div class="stack">' +
+    details('Case registration', 'register', register) + creativePanel(item) + publicationPanel(item) + '</div><div class="stack">' +
     card('WhatsApp draft', draft) + card('Case progress', checklist) + card('Raw materials', gallery) + '</div></div>';
 }
 
@@ -986,6 +1057,8 @@ function buyerStage2(profile) {
         (gallery ? '<ul class="stage2-gallery">' + gallery + '</ul>' : '') + '</section>' : '') +
       (files ? '<section class="stage2-section"><div class="stage2-section-heading"><h4>Marketing deliverables</h4></div>' +
         '<ul class="stage2-files">' + files + '</ul></section>' : '') +
+      (closed ? '<a class="button secondary" data-close-link href="' + esc(caseHref(prospect.id)) +
+        '">Open case for Stage 3 review</a>' : '') +
       (caveats.length ? '<details class="stage2-details"><summary>Verification caveats (' + caveats.length + ')</summary><ul>' +
         caveats.map(caveat => '<li>' + esc(caveat) + '</li>').join('') + '</ul></details>' : '') + '</article>';
   }).join('');
@@ -1146,7 +1219,6 @@ function paintTop(name, data, table) {
   document.body.classList.remove('staff-signed-out');
   document.querySelector('#staff-logout').hidden = !data.staff;
   sidebar.querySelector('[data-staff-only]').hidden = !data.staff;
-  sidebar.querySelector('[data-local-only]').hidden = Boolean(data.staff);
   for (const link of sidebarLinks) {
     if (name === link.dataset.route && table === link.dataset.table) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -1272,7 +1344,8 @@ function reviewInput(kind, formData) {
     const value = t(key + '_result');
     const evidence = t(key + '_evidence');
     const terms = key === 'agency' && value === 'yes' ? t('agency_terms') : '';
-    if (value === evidencedValue(old) && evidence === (old?.evidence || '') && terms === (old?.terms || '')) continue;
+    if (value === evidencedValue(old) && evidence === (old?.evidence || '') && terms === (old?.terms || '') &&
+        !(key === 'materials' && formData.has('recheckMaterials'))) continue;
     result[key] = value ? { value: value === 'yes', evidence, terms } : null;
   }
   return result;
@@ -1459,6 +1532,22 @@ async function submit(event) {
       result = await api('actions/review', {
         caseId: currentCase.id, version: currentCase.reviewVersion, operator: d.operator, fields: reviewInput(name, data)
       });
+    } else if (name === 'stage3' || name === 'stage4') {
+      if (name === 'stage4') {
+        delete errorElement.dataset.field;
+        if (invalidListingUrl(d.url)) {
+          errorElement.dataset.field = 'url';
+          throw Error('Enter an HTTPS listing link.');
+        }
+      }
+      const id = currentCase.id;
+      await api('actions/' + name, { ...d, caseId: id, version: currentCase.workflowVersion });
+      if (currentCase?.id !== id) return;
+      reopened = name === 'stage3' && d.approval === 'Approved' ? 'stage4' : name;
+      await render();
+      main.querySelector('details[data-section="' + reopened + '"]')?.scrollIntoView({ block: 'nearest' });
+      toast(name === 'stage3' ? 'Creative review saved.' : 'Publication record saved.');
+      return;
     } else if (name === 'register') result = await api('actions/register', { ...d, caseId: currentCase.id });
     else {
       result = await api('actions/' + name, {
@@ -1479,6 +1568,19 @@ async function submit(event) {
 document.querySelector('#refresh').innerHTML = icon('refresh') + ' Refresh';
 document.querySelector('#refresh').addEventListener('click', () => { void render(); });
 document.addEventListener('submit', submit);
+main.addEventListener('change', event => {
+  if (event.target.matches('[data-form="stage4"] select[name="status"]')) publicationRequirements(event.target.form);
+});
+main.addEventListener('click', event => {
+  const button = event.target.closest('[data-edit-publication]');
+  if (!button) return;
+  const entry = currentCase.stage4.entries[Number(button.dataset.editPublication)];
+  const editor = main.querySelector('[data-form="stage4"]');
+  for (const key of ['platform','status','url','evidence']) editor.elements[key].value = entry[key] || '';
+  publicationRequirements(editor);
+  clearListingUrlError(editor);
+  editor.elements.status.focus();
+});
 document.addEventListener('change', async event => {
   if (!event.target.matches('[data-reply-photos]') || !currentChat) return;
   const draft = draftFor(currentChat.phone);
@@ -1496,6 +1598,10 @@ document.addEventListener('change', async event => {
   await render();
 });
 document.addEventListener('input', event => {
+  if (event.target.form?.dataset.form === 'stage4' && event.target.name === 'url') {
+    clearListingUrlError(event.target.form);
+    return;
+  }
   if (event.target.form?.dataset.form === 'stage2-save-mudah-posting') {
     refreshMudahPosting(event.target.form);
     return;

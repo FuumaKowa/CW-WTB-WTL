@@ -23,7 +23,7 @@ import { staffAuth } from './staff-auth.js';
 import { ownerStage2Key, ownerStage2Status, recordStage2Decision, syncOwnerStage2 } from './stage2.js';
 import { propertyPhotoOrder, verifiedLandPhotos } from './stage2-photo-order.js';
 import { stage2ContentInput, stage2ContentStatus, syncStage2Content } from './stage2-content.js';
-import { Store } from './store.js';
+import { Store, marketingProgress } from './store.js';
 
 const pageSize = 20;
 const photoFilter = `phone = ? AND json_extract(data, '$.type') = 'image' AND json_extract(data, '$.media.id') IS NOT NULL`;
@@ -259,19 +259,13 @@ function chatProcessStatuses(store, phone, cases, subject) {
     const prospect = prospects.get(item.id);
     if (item.status === 'Do Not Contact' || item.status === 'Hold')
       return status(1, item.status === 'Hold' ? 'Case on hold' : 'Do Not Contact');
-    const hasLaterStage = store.get('SELECT 1 FROM cases WHERE id = ? AND (creative IS NOT NULL OR publication IS NOT NULL)', item.id);
+    const hasLaterStage = store.get('SELECT 1 FROM cases WHERE id = ? AND (contact_id IS NOT NULL OR creative IS NOT NULL OR publication IS NOT NULL)', item.id);
     if (hasLaterStage) {
       const record = store.view(item.id);
-      if (record.stage4?.current) {
-        const published = record.stage4.status === 'Published';
-        return status(4, published ? 'Publication recorded' : 'Publication review recorded',
-          [published ? 'Result report' : 'Manual publication']);
-      }
-      if (record.stage3?.current) {
-        const approved = record.stage3.approval === 'Approved';
-        return status(3, approved ? 'Marketing content approved' : 'Marketing draft saved',
-          [approved ? 'Publication review' : 'Marketing content approval']);
-      }
+      if (record.review.status === 'Do Not Contact') return status(1, 'Do Not Contact');
+      const progress = marketingProgress(record.stage3, record.stage4);
+      if (progress) return status(progress.stage, progress.last, progress.pending);
+      if (record.handoff) return status(3, 'Ready for Stage 3', ['Marketing content approval']);
     }
     const registered = store.get('SELECT 1 FROM owner_prospect_registrations WHERE case_id = ? AND withdrawn_at IS NULL', item.id);
     if (!registered) return status(1, prospect?.feedbackAt ? 'Owner reply received' : 'Case opened',
@@ -412,9 +406,12 @@ function caseDetails(store, id) {
   const ownerName = item.review.identity?.name;
   return {
     ...item,
+    workflowVersion: store.workflowVersion(item),
     assignedClientId: assigned && ownerName?.trim().toLowerCase() === assigned.owner.trim().toLowerCase() ? assigned.id : null,
     assets: item.assets.map(asset => ({ id: asset.id, source: asset.source, caption: asset.data.caption, recorded: asset.recorded })),
-    handoff: item.handoff ? { adDraft: item.handoff.adDraft } : null,
+    handoff: item.handoff ? { adDraft: item.handoff.adDraft, report: item.handoff.staffSource?.report,
+      poster: item.handoff.staffSource?.poster, photos: item.handoff.staffSource?.photos,
+      copyFolder: item.handoff.staffSource?.copyFolder, caveats: item.handoff.staffSource?.caveats } : null,
     messages: store.all(messageColumns + ' WHERE m.case_id = ? ORDER BY m.received DESC, m.rowid DESC LIMIT 25', id).map(mapMessage)
   };
 }
@@ -526,6 +523,27 @@ async function change(store, action, input, options) {
     if (update.identity && phoneOf(update.identity.phone) !== store.caseRow(id).phone)
       throw Error('The identity phone number must match the case');
     store.review(id, update, actor, requiredText(input.version, 'Review version'));
+  } else if (action === 'stage3' || action === 'stage4') {
+    const version = requiredText(input.version, 'Workflow version', 64);
+    if (store.mode === 'production') {
+      const automation = options.staff?.autoSaveAccount();
+      if (!options.staffOperator || !automation || automation.subject !== store.view(id).handoff?.staffSource?.subject)
+        throw Error('Verify this listing with the active staff automation account first.');
+    }
+    if (action === 'stage3') {
+      store.creative(id, {
+        approval: requiredText(input.approval, 'Decision', 40),
+        adDraft: requiredText(input.adDraft, 'Marketing copy', 12000),
+        photoReview: requiredText(input.photoReview, 'Photo review'),
+        posterReview: requiredText(input.posterReview, 'Poster review')
+      }, actor, version);
+    } else {
+      store.publication(id, {
+        platform: requiredText(input.platform, 'Platform', 100),
+        status: requiredText(input.status, 'Publication status', 40),
+        url: optionalText(input.url, 'Listing URL'), evidence: optionalText(input.evidence, 'Evidence')
+      }, actor, version);
+    }
   } else if (action === 'register') {
     const legacy = Object.fromEntries(['clientId', 'reference', 'os', 'contactId', 'contactName', 'raw', 'evidence']
       .map(key => [key, optionalText(input[key], key)]).filter(([, value]) => value));
@@ -591,7 +609,8 @@ export function webApp(store, options = {}) {
         const action = url.pathname.split('/').at(-1);
         if (staff && ['google-configure', 'google-start', 'google-contacts-start'].includes(action))
           return json(403, { error: 'Use the staff Google sign-in' });
-        const limit = action === 'reply-image' ? 7 * 1024 * 1024 : action === 'stage2-content-review' ? 256 * 1024 : undefined;
+        const limit = action === 'reply-image' ? 7 * 1024 * 1024 : action === 'stage2-content-review' ? 256 * 1024 :
+          action === 'stage3' ? 128 * 1024 : undefined;
         const body = await readJson(req, limit);
         if (action === 'stage1-mudah-browser-next' || action === 'stage1-mudah-browser-result') {
           const browser = options.ownerMudahBrowser?.();

@@ -12,6 +12,27 @@ const json = JSON.stringify;
 const parse = JSON.parse;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const statuses = ['Active', 'Hold', 'Do Not Contact'];
+
+// Case lists and conversation tooltips must follow the same current revision.
+export function marketingProgress(creative, publication) {
+  if (!creative?.current) return null;
+  const entries = publication?.current ? publication.entries : [];
+  if (!entries.length) {
+    const approved = creative.approval === 'Approved';
+    const changes = creative.approval === 'Changes Requested';
+    return { stage: 3, label: 'Stage 3 · ' + (changes ? 'Changes requested' : creative.approval),
+      last: approved ? 'Marketing content approved' : changes ? 'Changes requested' : 'Marketing draft saved',
+      pending: [approved ? 'Publication review' : changes ? 'Creative revisions' : 'Marketing content approval'] };
+  }
+  const remaining = entries.filter(entry => entry.status !== 'Published');
+  if (!remaining.length) return { stage: 4, label: 'Stage 4 · Published',
+    last: 'Publication recorded', pending: ['Result report'] };
+  const partial = remaining.length < entries.length;
+  const approved = remaining.every(entry => entry.status === 'Approved');
+  return { stage: 4, label: 'Stage 4 · ' + (partial ? 'Partially published' : approved ? 'Approved' : 'Pending'),
+    last: partial ? 'Publication recorded' : 'Publication review recorded',
+    pending: remaining.map(e => (e.status === 'Approved' ? 'Manual publication' : 'Publication review') + ' · ' + e.platform) };
+}
 const newReview = { status: 'Active' };
 const historyPrefix = 'wa-history:';
 const nativeMessageId = id => id.startsWith('wamid.') ? Buffer.from(id.slice(6), 'base64').toString('latin1').replace(/\0+$/, '') : id;
@@ -293,6 +314,33 @@ export class Store {
     return row;
   }
 
+  // Staff automation records per-listing confirmations separately from sandbox receipts.
+  staffHandoff(row, contact, assets) {
+    const sources = this.all(`SELECT s.subject, r.raw_link AS raw, p.value AS photos, d.value AS content
+      FROM owner_prospect_registrations o
+      JOIN prospect_contact_sync s ON s.case_id = o.case_id AND s.state IN ('existing','created')
+      JOIN settings a ON a.key = 'owner-drive:' || s.subject || ':' || o.case_id
+      JOIN owner_raw_checks r ON r.client_id = ? AND r.details = 1 AND r.photos = 1
+        AND r.raw_link = json_extract(a.value, '$.link')
+      JOIN settings p ON p.key = 'owner-stage2:' || s.subject || ':' || o.case_id
+      JOIN settings d ON d.key = 'stage2-content:' || s.subject || ':' || o.case_id
+      WHERE o.case_id = ? AND o.phone = ? AND o.withdrawn_at IS NULL`, contact.id, row.id, contact.phone);
+    if (sources.length !== 1 || contact.phone !== row.phone) return null;
+    const { subject, raw, photos, content } = sources[0];
+    const stage = parse(photos), output = parse(content);
+    if (stage.rawLink !== raw || (row.raw_ref !== raw && row.raw_ref !== localRaw(contact)) ||
+        stage.state !== 'review' || ['REJECT', 'REVISE'].includes(stage.decision?.value) ||
+        stage.reviewVersion !== digest(row.review) || output.reviewVersion !== stage.reviewVersion ||
+        !stage.batch || output.batch !== stage.batch || output.reference !== row.reference ||
+        !output.final?.reportHash || output.final.reportHash !== output.report?.hash || output.blockers?.length) return null;
+    const originals = new Map(stage.assets.map(file => [file.originalHash, file.originalId]));
+    if (!assets.length || !assets.every(asset => originals.get(asset.hash))) return null;
+    for (const asset of assets) asset.data.driveUrl = 'https://drive.google.com/file/d/' + originals.get(asset.hash) + '/view';
+    return { subject, raw, revision: output.revision, reportHash: output.final.reportHash,
+      report: output.report.url, poster: output.poster?.url, photos: stage.photoFolder,
+      copyFolder: output.copyReport?.folder, caveats: output.caveats ?? [] };
+  }
+
   view(id) {
     const row = this.caseRow(id);
     const review = parse(row.review);
@@ -321,11 +369,14 @@ export class Store {
       }
     }
     const contact = row.contact_id ? this.get('SELECT * FROM contacts WHERE id = ?', row.contact_id) : null;
-    const contactVerified = !!contact?.external_id && this.get('SELECT value FROM settings WHERE key = ?',
+    const staffSource = this.mode === 'production' && contact && row.raw_ref && row.reference
+      ? this.staffHandoff(row, contact, assets) : null;
+    const contactVerified = !!staffSource || !!contact?.external_id && this.get('SELECT value FROM settings WHERE key = ?',
       'contact-verified:' + contact.id)?.value === contact.external_id;
     const ready = review.status === 'Active' && Object.values(checks).every(Boolean) &&
       !!row.reference && !!contact && !!row.raw_ref &&
-      (this.mode === 'local' || (contactVerified && assets.every(asset => !!asset.data.driveUrl))) && !this.get(`
+      (this.mode === 'local' || (this.mode === 'production' ? !!staffSource :
+        contactVerified && assets.every(asset => !!asset.data.driveUrl))) && !this.get(`
         SELECT 1 FROM materials JOIN messages ON messages.id = materials.message_id
         WHERE materials.case_id = ? AND messages.case_id IS NOT materials.case_id
       `, id);
@@ -334,7 +385,7 @@ export class Store {
       property: review.property, identity: review.identity, availability: review.availability,
       permissions: { marketing: review.marketing, photos: review.photos, publicAdvertising: review.publicAdvertising },
       agency: review.agency, detailsEvidence: review.details.evidence, materialsEvidence: review.materials.evidence,
-      raw: row.raw_ref, materials: assets,
+      raw: staffSource?.raw ?? row.raw_ref, materials: assets, ...(staffSource && { staffSource }),
       adDraft: [review.transaction === 'WTS' ? 'Untuk Dijual' : 'Untuk Disewa',
         review.property.name + ', ' + review.property.location, review.property.type,
         'RM ' + new Intl.NumberFormat('ms-MY').format(review.property.priceMyr) +
@@ -345,17 +396,17 @@ export class Store {
     const revision = handoff ? this.handoffRevision(id, handoff) : null;
     const creativeCurrent = !!revision && creative?.revision === revision;
     const publication = row.publication ? parse(row.publication) : null;
+    const stage3 = creative && { ...creative, current: creativeCurrent };
+    const stage4 = publication && { ...publication, current: creativeCurrent && publication.creativeRevision === digest(row.creative) };
+    const progress = marketingProgress(stage3, stage4);
     return {
       id, phone: row.phone, opening: row.opening, listing: row.url, review, checks,
       reviewVersion: digest(row.review),
-      status: ready ? 'Ready for Stage 3' : review.status === 'Active' ? 'Owner Review' : review.status,
+      status: progress?.label ?? (ready ? 'Ready for Stage 3' : review.status === 'Active' ? 'Owner Review' : review.status),
       contact, contactVerified, raw: row.raw_ref, reference: row.reference, os: row.os,
       draft: draft(review, checks, row.url), assets, handoff,
       fallback: row.fallback ? parse(row.fallback) : null,
-      stage3: creative && { ...creative, current: creativeCurrent },
-      stage4: publication && {
-        ...publication, current: creativeCurrent && publication.creativeRevision === digest(row.creative)
-      }
+      stage3, stage4
     };
   }
 
@@ -671,9 +722,21 @@ export class Store {
     });
   }
 
-  creative(id, data, operator) {
+  workflowVersion(item) {
+    const last = this.get('SELECT MAX(seq) AS seq FROM audit WHERE case_id = ?', item.id);
+    return digest(json([item.reviewVersion, item.handoff, item.stage3, item.stage4, last.seq]));
+  }
+
+  currentWorkflow(id, version) {
+    const item = this.view(id);
+    if (version !== undefined && version !== this.workflowVersion(item))
+      throw Error('This case has changed. Refresh before saving.');
+    return item;
+  }
+
+  creative(id, data, operator, version) {
     this.transaction(() => {
-      const item = this.view(id);
+      const item = this.currentWorkflow(id, version);
       if (!item.handoff || !['Draft', 'Approved', 'Changes Requested'].includes(data.approval) ||
           !present(data.adDraft) || !present(data.photoReview) || !present(data.posterReview))
         throw Error('Serahan sedia dan catatan semakan kreatif diperlukan');
@@ -683,20 +746,22 @@ export class Store {
     });
   }
 
-  publication(id, data, operator) {
+  publication(id, data, operator, version) {
     this.transaction(() => {
-      const item = this.view(id);
+      const item = this.currentWorkflow(id, version);
       const platform = data.platform?.trim();
       const link = present(data.url) ? URL.parse(data.url) : null;
       if (!item.stage3?.current || item.stage3.approval !== 'Approved' || !present(platform) ||
           !['Pending', 'Approved', 'Published'].includes(data.status) ||
-          (data.status === 'Published' && (link?.protocol !== 'https:' || !present(data.evidence))))
+          (present(data.url) && (link?.protocol !== 'https:' || link.username || link.password)) ||
+          (data.status === 'Published' && (!link || !present(data.evidence))))
         throw Error('Semakan kreatif diluluskan, platform dan bukti penerbitan manual diperlukan');
       const row = this.caseRow(id);
       const previous = row.publication ? parse(row.publication) : null;
       const creativeRevision = digest(row.creative);
       const entries = previous?.creativeRevision === creativeRevision ? previous.entries : [];
-      const record = { creativeRevision, entries: [...entries.filter(entry => entry.platform !== platform), { ...data, platform }] };
+      const record = { creativeRevision, entries: [...entries.filter(entry =>
+        entry.platform.toLowerCase() !== platform.toLowerCase()), { ...data, platform }] };
       this.audit(id, operator, 'stage4', { ...data, platform });
       this.run('UPDATE cases SET publication = ? WHERE id = ?', json(record), id);
     });
