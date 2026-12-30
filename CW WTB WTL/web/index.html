@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>NHC · Property Operations</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <aside class="sidebar" id="portal-sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">NH</span><div><strong>NHC</strong><span>Nilai Harta Consultant</span></div></div>
+    <div class="sidebar-group">
+      <p class="nav-label" id="workspace-nav-label">Workspace</p>
+      <nav aria-labelledby="workspace-nav-label">
+        <a href="#ringkasan" data-route="ringkasan"><span data-nav-icon="dashboard"></span>Dashboard</a>
+        <a href="#mesej" data-route="mesej"><span data-nav-icon="inbox"></span>Conversation</a>
+        <a href="#kes" data-route="kes" data-local-only hidden><span data-nav-icon="home"></span>Property cases</a>
+      </nav>
+    </div>
+    <div class="sidebar-group" data-staff-only hidden>
+      <p class="nav-label" id="data-nav-label">Database</p>
+      <nav aria-labelledby="data-nav-label">
+        <a href="#data-tables?table=owner" data-route="data-tables" data-table="owner"><span data-nav-icon="owner"></span>Owner Listing</a>
+        <a href="#data-tables?table=listing" data-route="data-tables" data-table="listing"><span data-nav-icon="home"></span>Property Listing</a>
+        <a href="#data-tables?table=leads" data-route="data-tables" data-table="leads"><span data-nav-icon="leads"></span>Buyer Leads</a>
+      </nav>
+    </div>
+    <div class="sidebar-bottom">
+      <nav aria-label="Settings">
+        <a href="#tetapan" data-route="tetapan"><span data-nav-icon="settings"></span>Settings</a>
+      </nav>
+      <details class="sidebar-account">
+        <summary class="operator"><span class="avatar" id="initials" aria-hidden="true">OP</span><span id="operator-name">Operator</span></summary>
+        <button id="staff-logout" class="button secondary" type="button" hidden>Sign out</button>
+      </details>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <button id="sidebar-toggle" class="button secondary icon" type="button" aria-controls="portal-sidebar" aria-expanded="true" aria-label="Hide sidebar" title="Hide sidebar"></button>
+        <span class="breadcrumb-root">Operations</span><span class="breadcrumb-divider" aria-hidden="true">/</span><strong id="crumb">Dashboard</strong>
+      </div>
+      <div class="top-actions">
+        <button id="refresh" class="button secondary" type="button">Refresh</button>
+      </div>
+    </header>
+    <main id="main" class="main" tabindex="-1"><p class="loading">Loading workspace…</p></main>
+    <footer class="footer">Nilai Harta Consultant Sdn Bhd</footer>
+  </div>
+  <dialog id="message-dialog" aria-labelledby="message-heading"></dialog>
+  <div id="notice" class="toast" role="status" hidden></div>
+</body>
+</html>
