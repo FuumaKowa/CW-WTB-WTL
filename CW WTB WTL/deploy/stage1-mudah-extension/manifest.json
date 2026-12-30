@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "NHC Stage 1 Mudah Reader",
+  "version": "1.0.0",
+  "description": "Reads the original public Mudah listing for approved NHC Stage 1 jobs.",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://www.mudah.my/*", "https://mudah.my/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{"matches": ["http://127.0.0.1/*"], "js": ["portal.js"]}]
+}

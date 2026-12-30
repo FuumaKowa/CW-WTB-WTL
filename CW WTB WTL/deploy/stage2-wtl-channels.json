@@ -1,0 +1,31 @@
+{
+  "source": "MASTER SOP WTS/WTL V3.5 consolidated channel register, with WTL applicability for internal drafts",
+  "channels": {
+    "WTL": [
+      { "id": "CW01", "name": "Telegram NHC COA Listing Subsale", "applicable": false, "reason": "Saluran subsale untuk jualan." },
+      { "id": "CW02", "name": "Telegram NHC COA Listing New Project", "applicable": false, "reason": "Saluran jualan projek baharu." },
+      { "id": "CW03", "name": "Telegram NHC Auction Listing", "applicable": false, "reason": "Saluran lelong." },
+      { "id": "CW04", "name": "Telegram Group NHC Subsale", "applicable": false, "reason": "Kumpulan subsale untuk jualan." },
+      { "id": "CW05", "name": "Telegram Group MGN Main", "applicable": true },
+      { "id": "CW06", "name": "Telegram Group MGN Locality", "applicable": true },
+      { "id": "CW07", "name": "PropertyGuru", "applicable": true },
+      { "id": "CW08", "name": "iProperty", "applicable": true },
+      { "id": "CW09", "name": "PropMall", "applicable": true },
+      { "id": "CW10", "name": "Mudah.my", "applicable": true },
+      { "id": "CW11", "name": "Facebook Page Rumahlot", "applicable": true, "propertyTypes": ["residential", "land"] },
+      { "id": "CW12", "name": "Facebook Page RumahBaru", "applicable": false, "reason": "Halaman jualan projek baharu." },
+      { "id": "CW13", "name": "Facebook Page RumahLelong", "applicable": false, "reason": "Halaman lelong." },
+      { "id": "CW14", "name": "Facebook Profile Rumahlot", "applicable": true },
+      { "id": "CW15", "name": "Facebook Marketplace Rumahlot", "applicable": true, "propertyTypes": ["residential"] },
+      { "id": "CW16", "name": "Instagram Rumahlot", "applicable": true },
+      { "id": "CW17", "name": "Threads", "applicable": true },
+      { "id": "CW18", "name": "TikTok", "applicable": true },
+      { "id": "CW19", "name": "NHC Website", "applicable": true },
+      { "id": "CW20", "name": "WhatsApp NHC Broadcast HotListing Locality", "applicable": true },
+      { "id": "CW21", "name": "WhatsApp COA Hot Listing Locality", "applicable": true },
+      { "id": "CW22", "name": "Facebook Share Group", "applicable": true },
+      { "id": "CW23", "name": "iBilik", "applicable": true, "propertyTypes": ["residential"] },
+      { "id": "CW24", "name": "SPEEDHOME", "applicable": true, "propertyTypes": ["residential"] }
+    ]
+  }
+}

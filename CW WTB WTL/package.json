@@ -1,0 +1,19 @@
+{
+  "name": "nhc-property-marketing",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.10.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "start:production": "node --env-file=.env.production.local src/server.js --production",
+    "check:production": "node --env-file=.env.production.local src/server.js --production --check-config",
+    "app": "node src/webapp.js",
+    "app:production": "node --env-file=.env.production.local src/webapp.js --production",
+    "app:staff:production": "node deploy/run-staff-portal.js",
+    "demo": "node src/demo.js",
+    "review": "node --env-file-if-exists=.env src/cli.js",
+    "review:production": "node --env-file=.env.production.local src/cli.js",
+    "test": "node --test"
+  }
+}

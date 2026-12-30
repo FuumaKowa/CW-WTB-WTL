@@ -1,0 +1,192 @@
+{
+  "INBOUND_QUEUE": {
+    "headers": [
+      "message_id",
+      "sent_at_utc",
+      "received_at_utc",
+      "phone",
+      "message_type",
+      "message_text",
+      "reply_to_message_id",
+      "case_id",
+      "routing_status",
+      "routing_note"
+    ],
+    "columns": {
+      "id": "message_id",
+      "time": "sent_at_utc",
+      "received": "received_at_utc",
+      "phone": "phone",
+      "type": "message_type",
+      "body": "message_text",
+      "context": "reply_to_message_id",
+      "caseId": "case_id",
+      "status": "routing_status",
+      "reason": "routing_note"
+    }
+  },
+  "CHAT_LOG": {
+    "headers": [
+      "message_id",
+      "sent_at_utc",
+      "received_at_utc",
+      "phone",
+      "event_source",
+      "message_type",
+      "message_text",
+      "reply_to_message_id",
+      "media_id",
+      "case_id",
+      "routing_status",
+      "routing_note"
+    ],
+    "columns": {
+      "id": "message_id",
+      "time": "sent_at_utc",
+      "received": "received_at_utc",
+      "phone": "phone",
+      "source": "event_source",
+      "type": "message_type",
+      "body": "message_text",
+      "context": "reply_to_message_id",
+      "mediaId": "media_id",
+      "caseId": "case_id",
+      "status": "routing_status",
+      "reason": "routing_note"
+    }
+  },
+  "OWNER_PROSPECTS": {
+    "headers": [
+      "case_id",
+      "phone",
+      "listing_url",
+      "opening_message_id",
+      "case_status",
+      "transaction_type",
+      "property_name"
+    ],
+    "columns": {
+      "id": "case_id",
+      "phone": "phone",
+      "listing": "listing_url",
+      "opening": "opening_message_id",
+      "status": "case_status",
+      "transaction": "transaction_type",
+      "property": "property_name"
+    }
+  },
+  "OWNER_REVIEW": {
+    "headers": [
+      "case_id",
+      "case_status",
+      "review_evidence",
+      "requirements_checked",
+      "whatsapp_draft",
+      "mudah_fallback"
+    ],
+    "columns": {
+      "id": "case_id",
+      "status": "case_status",
+      "review": "review_evidence",
+      "checks": "requirements_checked",
+      "draft": "whatsapp_draft",
+      "fallback": "mudah_fallback"
+    }
+  },
+  "OWNER_SEEDING": {
+    "headers": [
+      "case_id",
+      "phone",
+      "contact_name",
+      "google_contact_id",
+      "client_id",
+      "property_reference",
+      "owner_seeding_reference",
+      "raw_folder_url"
+    ],
+    "columns": {
+      "id": "case_id",
+      "phone": "phone",
+      "contactName": "contact_name",
+      "contactId": "google_contact_id",
+      "clientId": "client_id",
+      "reference": "property_reference",
+      "os": "owner_seeding_reference",
+      "raw": "raw_folder_url"
+    }
+  },
+  "RAW_EVENT_QUEUE": {
+    "headers": [
+      "message_id",
+      "sent_at_utc",
+      "received_at_utc",
+      "event_source",
+      "phone",
+      "media_id",
+      "case_id",
+      "caption",
+      "routing_status",
+      "routing_note"
+    ],
+    "columns": {
+      "id": "message_id",
+      "time": "sent_at_utc",
+      "received": "received_at_utc",
+      "source": "event_source",
+      "phone": "phone",
+      "mediaId": "media_id",
+      "caseId": "case_id",
+      "body": "caption",
+      "status": "routing_status",
+      "reason": "routing_note"
+    }
+  },
+  "RAW_MATERIALS": {
+    "headers": [
+      "material_id",
+      "case_id",
+      "message_id",
+      "recorded_at_utc",
+      "material_source",
+      "caption",
+      "sha256",
+      "drive_url",
+      "rights_evidence"
+    ],
+    "columns": {
+      "id": "material_id",
+      "caseId": "case_id",
+      "messageId": "message_id",
+      "time": "recorded_at_utc",
+      "source": "material_source",
+      "caption": "caption",
+      "sha256": "sha256",
+      "url": "drive_url",
+      "rightsEvidence": "rights_evidence"
+    }
+  },
+  "STAGE_2": {
+    "headers": [
+      "case_id",
+      "property_reference",
+      "transaction_type",
+      "property_name",
+      "case_status",
+      "raw_folder_url",
+      "listing_draft",
+      "creative_review",
+      "publication_review"
+    ],
+    "columns": {
+      "id": "case_id",
+      "reference": "property_reference",
+      "transaction": "transaction_type",
+      "property": "property_name",
+      "status": "case_status",
+      "raw": "raw_folder_url",
+      "adDraft": "listing_draft",
+      "stage3": "creative_review",
+      "stage4": "publication_review"
+    }
+  }
+}

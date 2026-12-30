@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1350" viewBox="0 0 1080 1350">
+  <rect width="1080" height="1350" fill="{{background}}"/>
+  <image x="0" y="0" width="1080" height="710" preserveAspectRatio="xMidYMid meet" xlink:href="{{photo}}"/>
+  <rect x="66" y="760" width="80" height="6" fill="{{accent}}"/>
+  <g font-family="DejaVu Sans,Arial,sans-serif">
+    <text x="66" y="824" font-size="32" font-weight="bold" fill="{{accent}}">{{action}}</text>
+    <text x="66" y="907" font-size="43" font-weight="bold" fill="white">{{title}}</text>
+    <text x="66" y="962" font-size="34" fill="white">{{location}}</text>
+    <text x="66" y="1016" font-size="28" fill="white">{{type}}</text>
+    <text x="66" y="1135" font-size="62" font-weight="bold" fill="{{accent}}">{{price}}</text>
+    <text x="66" y="1260" font-size="28" fill="white">{{cta}}</text>
+  </g>
+</svg>

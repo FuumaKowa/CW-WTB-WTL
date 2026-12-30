@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "NHC Stage 2 ChatGPT Draft",
+  "version": "1.0.2",
+  "description": "Open a new ChatGPT draft with the selected NHC listing's raw materials. Never submits a message.",
+  "permissions": ["storage"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1/*"], "js": ["portal.js"], "run_at": "document_start" },
+    { "matches": ["https://chatgpt.com/*"], "js": ["chatgpt.js"], "run_at": "document_start" }
+  ]
+}

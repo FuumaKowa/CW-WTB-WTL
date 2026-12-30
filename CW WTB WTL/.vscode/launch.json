@@ -1,0 +1,34 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "NHC Ujian Setempat",
+      "program": "${workspaceFolder}/src/demo.js",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "NHC Aplikasi 5057",
+      "program": "${workspaceFolder}/src/webapp.js",
+      "args": ["--production"],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env.production.local",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "NHC Portal Staf",
+      "program": "${workspaceFolder}/deploy/run-staff-portal.js",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}

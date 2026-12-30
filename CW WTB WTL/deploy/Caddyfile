@@ -1,0 +1,9 @@
+{$NHC_PUBLIC_HOST} {
+	@receiver path /health /webhook
+	handle @receiver {
+		reverse_proxy 127.0.0.1:{$NHC_PORT:3057}
+	}
+	handle {
+		respond 404
+	}
+}
